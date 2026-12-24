@@ -63,6 +63,10 @@ static const Field fields[] = {
  F(Fsr4ForceEnableInt8,"FSR.Fsr4ForceEnableInt8",U32,uint32_t)
 };
 #undef F
+// The only allowed place a field count may be written down. `set` accepts the
+// scalar kinds below; BACKEND and the index kinds have their own commands and
+// are rejected by the parser gate in ParseBatch.
+constexpr size_t FIELD_COUNT = sizeof(fields)/sizeof(fields[0]);
 struct Operation { unsigned field; Kind kind; int32_t integer; float real; char text[16]; };
 struct Batch { uint64_t seq,directoryGeneration; char session[80], api[12], generation[32]; unsigned count; Operation ops[MAX_OPS]; };
 struct Versions { unsigned count; uint64_t ids[MAX_VERSIONS]; char names[MAX_VERSIONS][64]; };
@@ -156,7 +160,7 @@ static bool ParseBatch(const char* input,size_t length,Batch* b,const char** err
  if(!input||!length||length>limits_command_bytes||input[length-1]!='\n') return false;
  char text[limits_command_bytes+1]; memcpy(text,input,length); text[length]=0;
  for(size_t i=0;i<length;++i) if(!input[i]||input[i]=='\r'||input[i]=='\t'||((unsigned char)input[i]<32&&input[i]!='\n')||(unsigned char)input[i]>126) return false;
- char* cursor=text; unsigned lineNo=0; bool seen[14]={};
+ char* cursor=text; unsigned lineNo=0; bool seen[FIELD_COUNT]={};
  while(*cursor) {
   char* line=cursor; char* nl=strchr(cursor,'\n'); if(!nl) return false; *nl=0;cursor=nl+1;
   if(!*line) return false;
@@ -174,7 +178,10 @@ static bool ParseBatch(const char* input,size_t length,Batch* b,const char** err
    if(b->count==MAX_OPS) return false;
    Operation op={}; int f=-1;
    if(!strcmp(tokens[0],"set")) {
-    if(n!=4||(f=FindField(tokens[1]))<0||fields[f].kind>=BACKEND) return false;
+    // Scalars go through `set`; the structured kinds have dedicated commands
+    // (backend / fgindex / ffxupscaler) and must not be settable here. U32 is
+    // a scalar kind and belongs in this list.
+    if(n!=4||(f=FindField(tokens[1]))<0||fields[f].kind==BACKEND||fields[f].kind==FG_INDEX||fields[f].kind==FFX_INDEX) return false;
     op.kind=fields[f].kind;
     if(op.kind==BOOL) { if(strcmp(tokens[2],"bool")||(strcmp(tokens[3],"0")&&strcmp(tokens[3],"1"))) return false;op.integer=tokens[3][0]-'0'; }
     if(op.kind==I32) { uint64_t v; if(strcmp(tokens[2],"i32")||!ParseUnsigned64(tokens[3],strlen(tokens[3]),&v)||v>INT32_MAX) return false;op.integer=(int32_t)v; }
@@ -413,7 +420,7 @@ static bool Preflight(const Batch& b,const Snapshot& s,const char** error,Plan* 
  }
  needBackend=reloadSharpness;
  for(unsigned i=0;i<b.count;++i) {
-  const auto& op=b.ops[i];if(op.field>=14||op.kind!=fields[op.field].kind){*error="bad_operation";return false;}
+  const auto& op=b.ops[i];if(op.field>=FIELD_COUNT||op.kind!=fields[op.field].kind){*error="bad_operation";return false;}
   const auto& f=fields[op.field];
   if(!CheckMemory((void*)(s.config+f.offset),f.size,true)){*error="config_unwritable";return false;}
   if(op.kind==BOOL) {

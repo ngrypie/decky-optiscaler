@@ -144,6 +144,7 @@ const LIVE_CAPABILITIES = Object.fromEntries([
   "switch_upscaler",
   "change_fg_index",
   "change_ffx_upscaler",
+  "change_fsr4_model",
   "reset_auto",
   "fg_scalar",
   "fg_enable",

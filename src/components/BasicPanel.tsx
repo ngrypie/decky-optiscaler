@@ -1175,7 +1175,9 @@ export function BasicPanel({
             <ValueDropdown
               label="FSR 4 model"
               description={hint(
-                "Which FSR 4 network to run. Auto picks the best one the GPU supports — INT8 Lite on AMD APUs.",
+                "Which FSR 4 network to run. FP8 (full precision) needs RDNA 4 or a desktop GPU; " +
+                "on this APU the full FSR 4 network runs as INT8. Auto picks the best one the " +
+                "GPU supports — INT8 Lite on AMD APUs.",
               )}
               disabled={busy}
               options={FSR4_MODEL_OPTIONS}

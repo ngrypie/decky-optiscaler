@@ -292,15 +292,18 @@ export const FSR4_MODEL_KEY = "Fsr4ForceEnableInt8";
 export const FSR4_MODEL_ID = `${FSR4_MODEL_SECTION}.${FSR4_MODEL_KEY}`;
 
 /**
- * The FSR 4 models the overlay's "FSR4 Model" combo offers (0.9.5). `Auto` is
- * OptiScaler's own default (INT8 Lite on AMD APUs); 1/2 are the INT8 slots the
- * community RDNA2 builds replace; 3 is Lite on the official SDK.
+ * The FSR 4 networks OptiScaler 0.9.5 can select (FSR4ModelSelection.cpp:
+ * FP8, INT8, INT8 RDNA2, INT8 Lite). FP8 is deliberately absent from the
+ * list — OptiScaler leaves it to auto, and it needs RDNA 4 or a desktop
+ * GPU; on an AMD APU auto resolves to INT8 Lite. `Auto` therefore means
+ * "whatever the GPU gets by default", and the INT8 entries are the models
+ * this device can actually force.
  */
 export const FSR4_MODEL_OPTIONS: { data: string; label: string }[] = [
-  { data: "0", label: "Auto" },
-  { data: "1", label: "Force INT8" },
-  { data: "2", label: "Force INT8 RDNA2" },
-  { data: "3", label: "Force INT8 Lite" },
+  { data: "0", label: "Auto (GPU default)" },
+  { data: "1", label: "FSR 4 (INT8, full network)" },
+  { data: "2", label: "FSR 4 (INT8 RDNA2)" },
+  { data: "3", label: "FSR 4.1.2 Lite" },
 ];
 
 /** The backend ids that run FidelityFX upscaling, and so have a version. */

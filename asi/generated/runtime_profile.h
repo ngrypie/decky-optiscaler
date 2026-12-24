@@ -3,7 +3,7 @@
 #include <stdint.h>
 namespace runtime_profile {
 inline constexpr char profile_id[] = "optiscaler-0.9.5-90d9568";
-inline constexpr char build_id[] = "decky-live-095-v1";
+inline constexpr char build_id[] = "decky-live-095-v2";
 inline constexpr char source_commit[] = "90d9568d576d93ebb2d6c1c207596d21e9900651";
 inline constexpr char core_sha256[] = "e2300905b2b7e6e14c8c4b02c0c555c4582fafc92a2e36e117ce027b7e259d59";
 inline constexpr uint32_t pe_machine = 34404u;
