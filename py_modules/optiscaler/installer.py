@@ -1764,7 +1764,43 @@ def runtime_current(target_dir):
     return digest.hexdigest() == expected
 
 
-def _replace_fsr4(target, source, recorded, enable_int8=False, fsr4_update="auto"):
+#: The full FSR 4.1.2 preset: bundled DLL, FP8 model (INT8 not forced).
+FSR4_FULL_INI = {
+    "Upscalers": {"Dx12Upscaler": "fsr31", "Dx11Upscaler": "fsr31_12",
+                  "VulkanUpscaler": "fsr31_12"},
+    "FSR": {"Fsr4Update": "true", "Fsr4ForceEnableInt8": "0",
+            "UpscalerIndex": "0", "Fsr4Preset": "auto"},
+}
+
+
+def _fsr4_lite_ini(build):
+    """The Lite preset ini set, derived from the build record as before."""
+    return {
+        "Upscalers": {"Dx12Upscaler": "fsr31", "Dx11Upscaler": "fsr31_12",
+                      "VulkanUpscaler": "fsr31_12"},
+        "FSR": {"Fsr4Update": build.get("fsr4_update", "auto"),
+                "Fsr4ForceEnableInt8": "1",
+                "UpscalerIndex": "0", "Fsr4Preset": "auto"},
+    }
+
+
+def _fsr4_already_applied(target, build_id, ini_changes):
+    """True when the DLL (by SHA, via identify) and ini already match exactly."""
+    if not ini_changes:
+        return False
+    identified = fsr4build.identify(Path(target) / FFX_UPSCALER_DLL)
+    if not identified or identified.get("id") != build_id:
+        return False
+    ini_path = Path(target) / INI_NAME
+    if not ini_path.is_file():
+        return False
+    ini = IniFile(ini_path)
+    return all(ini.get(section, key) == value
+               for section, values in ini_changes.items()
+               for key, value in values.items())
+
+
+def _replace_fsr4(target, source, recorded, ini_changes=None):
     target = Path(target).resolve()
     recover_target_transactions(target)
     require_stopped_install(target)
@@ -1776,7 +1812,7 @@ def _replace_fsr4(target, source, recorded, enable_int8=False, fsr4_update="auto
         if not manifest or FFX_UPSCALER_DLL not in manifest.get("files", []):
             raise ValueError("Reinstall OptiScaler before changing its upscaler build.")
         atomic_copy(source, _safe_path(target, FFX_UPSCALER_DLL), target_dir=target)
-        if enable_int8:
+        if ini_changes is not None:
             ini_path = _safe_path(target, INI_NAME)
             if not ini_path.is_file():
                 raise FileNotFoundError("OptiScaler.ini not found")
@@ -1784,18 +1820,12 @@ def _replace_fsr4(target, source, recorded, enable_int8=False, fsr4_update="auto
                 edited_ini = Path(staging) / INI_NAME
                 shutil.copy2(ini_path, edited_ini)
                 ini = IniFile(edited_ini)
-                changes = {
-                    "Upscalers": {"Dx12Upscaler": "fsr31", "Dx11Upscaler": "fsr31_12",
-                                  "VulkanUpscaler": "fsr31_12"},
-                    "FSR": {"Fsr4Update": fsr4_update, "Fsr4ForceEnableInt8": "1",
-                            "UpscalerIndex": "0", "Fsr4Preset": "auto"},
-                }
-                for section, values in changes.items():
+                for section, values in ini_changes.items():
                     for key, value in values.items():
                         meta = schema.option(section, key)
                         if meta is None or not schema.valid(meta, value):
                             raise ValueError(f"Invalid FSR 4 preset setting: {section}.{key}={value}")
-                ini.update(changes)
+                ini.update(ini_changes)
                 ini.save()
                 atomic_copy(edited_ini, ini_path, target_dir=target)
         manifest["fsr4_build"] = recorded
@@ -1809,8 +1839,31 @@ def install_fsr4_build(target_dir, dll_path, build, logger=None, enable_int8=Fal
     recorded = {"id": build["id"], "label": build["label"],
                 "file": FFX_UPSCALER_DLL, "sha256": build["file_sha256"],
                 "reaches_fsr4_by": build["reaches_fsr4_by"]}
-    _replace_fsr4(target_dir, dll_path, recorded, enable_int8, build.get("fsr4_update", "auto"))
-    return {"path": str(target_dir), "file": FFX_UPSCALER_DLL, "build": recorded}
+    ini_changes = _fsr4_lite_ini(build) if enable_int8 else None
+    if ini_changes and _fsr4_already_applied(target_dir, build["id"], ini_changes):
+        return {"path": str(target_dir), "file": FFX_UPSCALER_DLL,
+                "build": recorded, "already_applied": True}
+    _replace_fsr4(target_dir, dll_path, recorded, ini_changes)
+    return {"path": str(target_dir), "file": FFX_UPSCALER_DLL,
+            "build": recorded, "already_applied": False}
+
+
+def enable_fsr4_full(target_dir, payload_root, logger=None):
+    """Switch to the full FSR 4.1.2 preset: bundled DLL plus its ini set."""
+    source = Path(payload_root) / FFX_UPSCALER_DLL
+    if fsr4build.digest(source) != fsr4build.BUNDLED_BUILD["file_sha256"]:
+        raise ValueError("Bundled FSR 4 DLL checksum mismatch")
+    recorded = {"id": fsr4build.BUNDLED_BUILD["id"],
+                "label": fsr4build.BUNDLED_BUILD["label"],
+                "file": FFX_UPSCALER_DLL,
+                "sha256": fsr4build.BUNDLED_BUILD["file_sha256"],
+                "reaches_fsr4_by": fsr4build.BUNDLED_BUILD["reaches_fsr4_by"]}
+    if _fsr4_already_applied(target_dir, recorded["id"], FSR4_FULL_INI):
+        return {"path": str(target_dir), "file": FFX_UPSCALER_DLL,
+                "build": recorded, "already_applied": True}
+    _replace_fsr4(target_dir, source, recorded, FSR4_FULL_INI)
+    return {"path": str(target_dir), "file": FFX_UPSCALER_DLL,
+            "build": recorded, "already_applied": False}
 
 
 def restore_fsr4_build(target_dir, payload_root, logger=None):

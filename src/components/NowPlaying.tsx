@@ -177,6 +177,7 @@ export function NowPlaying({
           onLiveChanged={() => void refresh()}
           fsr4Build={config.fsr4Build}
           onEnableFsr4={config.enableFsr4}
+          onEnableFsr4Full={config.enableFsr4Full}
           onApply={config.setOptions}
         />
       )}

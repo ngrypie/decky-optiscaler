@@ -107,9 +107,9 @@ export function Fsr4Panel({
       {ffx?.fsr4_capable && build?.id === "bundled" ? (
         <PanelSectionRow>
           <Notice tone="success" title="FSR 4 is present">
-            Official FSR 4.1.2 is bundled. Select <b>FSR 3.X/4</b> in Basic settings
+            Official FSR 4.1.2 is bundled. Select <b>FSR 4.1.2 (full)</b> in Basic settings
             to use the installed library, then verify the active model with the in-game watermark.
-            The community Lite preset replaces this DLL only when selected.
+            The FSR 4.1.2 Lite preset replaces this DLL only when selected.
           </Notice>
         </PanelSectionRow>
       ) : null}
@@ -117,8 +117,9 @@ export function Fsr4Panel({
       {ffx?.fsr4_capable && build?.known && build.id !== "bundled" ? (
         <PanelSectionRow>
           <Notice tone="info" title="Return to official FSR 4.1.2">
-            Close the game, choose Restore bundled upscaler below, then select FSR 3.X/4
-            in Basic settings. Selecting a settings preset alone does not restore this DLL.
+            Close the game, then choose <b>FSR 4.1.2 (full)</b> in Basic settings — it restores the
+            bundled DLL and sets the FP8 model in one step. Selecting another settings preset
+            alone does not restore this DLL.
           </Notice>
         </PanelSectionRow>
       ) : null}
@@ -143,7 +144,7 @@ export function Fsr4Panel({
       {build?.known && build.id !== "bundled" ? (
         <PanelSectionRow>
           <ButtonItem layout="below" disabled={Boolean(busy || readOnly)}
-            description="Close the game first. Keeps your upscaler and frame generation settings."
+            description="Close the game first. Restores only the DLL — your upscaler preset and Int8 setting are unchanged."
             onClick={async () => {
               setBusy(true);
               try {

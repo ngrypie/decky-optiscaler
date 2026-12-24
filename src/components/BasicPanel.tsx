@@ -41,7 +41,7 @@ import { getTargetLiveRecord } from "../config/liveRecord";
 import { getTargetConfigQueue } from "../config/writeRecord";
 import { curatedLabel } from "../config/labels";
 import { optionById } from "../config/tabs";
-import { AUTO, effectiveValue, labelFor } from "../config/values";
+import { AUTO, effectiveValue, isAuto, labelFor } from "../config/values";
 import type { Preset } from "../config/basic";
 import type {
   AutoPlan,
@@ -100,6 +100,7 @@ interface Props {
   onLiveChanged?: () => void;
   fsr4Build?: string | null;
   onEnableFsr4?: () => Promise<void>;
+  onEnableFsr4Full?: () => Promise<void>;
   onApply: (changes: OptionChange[]) => void | Promise<Record<string, number> | null>;
 }
 
@@ -272,6 +273,7 @@ export function BasicPanel({
   onApply,
   fsr4Build,
   onEnableFsr4,
+  onEnableFsr4Full,
 }: Readonly<Props>) {
   const live = reportedLive?.supported === true ? reportedLive : null;
   const bindingTarget = liveTargetDir ?? targetDir ?? null;
@@ -280,10 +282,10 @@ export function BasicPanel({
   // Which upscaler the user just picked, if it is not the one the game is
   // running. Cleared once the game has taken it, so the switch is offered only
   // when there is something to switch to.
-  const [installingFsr4, setInstallingFsr4] = useState(false);
+  const [installingFsr4, setInstallingFsr4] = useState<"fsr4-full" | "fsr4-lite" | null>(null);
   const [fsr4Error, setFsr4Error] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
-  const busy = disabled || installingFsr4 || autoBusy || switching;
+  const busy = disabled || installingFsr4 !== null || autoBusy || switching;
   const [picked, setPicked] = useState<string | null>(null);
   const [pickedBinding, setPickedBinding] = useState<{
     context: LiveContext | null;
@@ -385,16 +387,23 @@ export function BasicPanel({
   // turning it on would only produce FG that never engages.
   const fgUnavailable = automatic && plannedFg?.input === "nofg";
 
-  // On a device without native FSR 4 the plain FSR 4 preset is the wrong choice
-  // rather than an impossible one — but only while the upscaler in the folder is
-  // new enough for the INT8 override to be the route. With a 4.0.2 build swapped
-  // in it is the other way round: the upgrade path is what reaches FSR 4, and
-  // the INT8 preset is the one that does nothing.
-  const fsr4Selected = upscalerPreset?.id === "fsr4";
-  const int8Selected = values.Upscalers?.Dx12Upscaler?.toLowerCase() === "fsr31" &&
-    values.FSR?.Fsr4ForceEnableInt8 === "1" && values.FSR?.UpscalerIndex === "0";
-  const int8PresetMatches = upscalerPreset?.id === "fsr4-int8" &&
+  // On a device without native FSR 4, fsr4-full (the bundled build, Int8
+  // disabled) may not reach the FP8 model — but only while the upscaler in
+  // the folder is new enough for the INT8 override to be the route. With a
+  // 4.0.2 build swapped in it is the other way round: the Fsr4Update path is
+  // what reaches FSR 4, and forcing Int8 does nothing.
+  const fullMatches = upscalerPreset?.id === "fsr4-full" && fsr4Build === "bundled";
+  const liteMatches = upscalerPreset?.id === "fsr4-lite" &&
     fsr4Build === STEAM_DECK_FSR4_BUILD_ID;
+  // Manual only once an ini is loaded (Upscalers present) and fsr4Build has
+  // been delivered (undefined = prop not yet provided; null after load means
+  // no file or an unknown build, which is itself a manual combination). A
+  // fsr31 + FSR 4 shape that matches neither preset, with a DLL/Int8
+  // combination that matches neither preset.
+  const isManualFsr4 = values.Upscalers !== undefined && fsr4Build !== undefined &&
+    values.Upscalers.Dx12Upscaler?.toLowerCase() === "fsr31" &&
+    values.FSR?.Fsr4Update === "true" && values.FSR?.UpscalerIndex === "0" &&
+    values.FSR?.Fsr4Preset === "auto" && !fullMatches && !liteMatches;
   const int8Route = needsForcedInt8(gpu) && !supportsOfficialInt8(ffx) &&
     supportsInt8Override(ffx);
   const liveReady = currentLiveContext(reportedLive, bindingTarget) !== null;
@@ -404,25 +413,27 @@ export function BasicPanel({
   // that can only fail. Kept visible when the ini already selects it, so the
   // dropdown can still show what is configured, and when the GPU is unknown.
   //
-  // The INT8 preset gets the same treatment for the same reason: with an
-  // upscaler that is below the 4.1.1 its override needs, picking it writes a
-  // setting OptiScaler then ignores, and the FSR 3.X/4 preset beside it is the
-  // one that works. Visible while it is what the ini holds, so the selection can
-  // still be read.
+  // fsr4-full and fsr4-lite get the same treatment for the same reason:
+  // each is only offered where its DLL/Int8 combination can actually work.
+  // Kept visible while it is what the ini holds (or, for fsr4-lite, while
+  // its community DLL is installed), so the selection can still be read.
   const upscalerChoices = UPSCALER_PRESETS.filter(
     (preset) =>
       (preset.id !== "dlss" ||
         upscalerPreset?.id === "dlss" ||
         !gpu?.vendor ||
         gpu.vendor === "nvidia") &&
-      (preset.id !== "fsr4-int8" || isRdna2Apu(gpu) || fsr4Build === STEAM_DECK_FSR4_BUILD_ID)
+      (preset.id !== "fsr4-full" ||
+        !gpu?.vendor || gpu.vendor === "amd" || fullMatches) &&
+      (preset.id !== "fsr4-lite" || isRdna2Apu(gpu) ||
+        fsr4Build === STEAM_DECK_FSR4_BUILD_ID || liteMatches)
   );
 
-  const needsInt8 = fsr4Selected && int8Route;
+  const needsInt8 = fullMatches && int8Route;
   // An FSR 4 version picked while the FidelityFX backend is on something else.
   // The version is recorded, but nothing here makes it reachable, and the one
   // setting that would is the setting this device must not have written.
-  const ffxUpsNeedsInt8 = Boolean(ffxUpscalerSelection) && int8Route && !int8Selected;
+  const ffxUpsNeedsInt8 = Boolean(ffxUpscalerSelection) && int8Route && !liteMatches && !fullMatches;
 
   // The FFX frame generator, which only the FSR FG output runs. When the game
   // is attached its own reported list wins; otherwise the shipped INI's.
@@ -509,7 +520,7 @@ export function BasicPanel({
   // the upscaler is created. Offering the switch under that preset would move
   // the backend now and leave the thing the user actually asked for waiting for
   // a restart, so that preset says so and this stays out of it.
-  const int8RestartOnly = int8Selected || picked === "fsr4-int8";
+  const fsr4RestartOnly = fullMatches || liteMatches || picked === "fsr4-full" || picked === "fsr4-lite";
   const pickedContext = pickedBinding?.context ?? null;
   const selectedBackendKey = pickedContext && pickedContext.active_api !== "unknown"
     ? backendOptionId(pickedContext.active_api)
@@ -574,13 +585,13 @@ export function BasicPanel({
     pickedConfigPersisted &&
     !(switchOutcome?.sent && (switchOutcome.ack === "pending" || switchOutcome.ack === "timeout")) &&
     !switchAccepted &&
-    !int8RestartOnly;
+    !fsr4RestartOnly;
   const switchNotReady =
     Boolean(targetDir) &&
     Boolean(picked) &&
     Boolean(wanted) &&
     wanted !== liveBackend &&
-    !int8RestartOnly &&
+    !fsr4RestartOnly &&
     !switchSelectionStale &&
     !switching &&
     !(switchOutcome?.sent && (switchOutcome.ack === "pending" || switchOutcome.ack === "timeout")) &&
@@ -949,8 +960,8 @@ export function BasicPanel({
           <ValueDropdown
             label="Override upscaler with"
             description={hint(
-              int8Selected && !int8PresetMatches
-                ? "Existing INT8 configuration. Use Installed Files to review or restore this game's upscaler."
+              isManualFsr4
+                ? "Manual FSR 4.1.2 configuration — not one of the presets above. Choose a preset to set the DLL and Int8 together, or edit in Advanced."
                 : upscalerPreset?.description ?? "Replaces whichever upscaler the game asks for."
             )}
             disabled={busy}
@@ -963,28 +974,38 @@ export function BasicPanel({
             // one of the dx11on12 variants. Showing "Auto" for those said the
             // opposite of what the file holds.
             selected={
-              switchSelectionNeedsRefresh && picked && !int8RestartOnly
+              switchSelectionNeedsRefresh && picked && !fsr4RestartOnly
                 ? `stale:${picked}`
-                : int8Selected && !int8PresetMatches
-                  ? "manual-int8"
+                : isManualFsr4
+                  ? "manual-fsr4"
                   : upscalerPreset?.id ?? rawUpscaler
             }
             describe={(code) => code.startsWith("stale:")
               ? `Previous choice: ${UPSCALER_PRESETS.find((preset) => preset.id === code.slice(6))?.label ?? code.slice(6)} (refresh and choose again)`
-              : code === "manual-int8" ? "FSR 4 INT8 (manual)" : curatedLabel("Upscalers.Dx12Upscaler", code) ?? code}
+              : code === "manual-fsr4"
+                ? isAuto(values.FSR?.Fsr4ForceEnableInt8 ?? "")
+                  ? "FSR 4.1.2 — Int8: auto (manual)"
+                  : ["1", "2", "3"].includes(values.FSR?.Fsr4ForceEnableInt8 ?? "")
+                    ? "FSR 4.1.2 — Int8: forced (manual)"
+                    : "FSR 4.1.2 (manual)"
+                : curatedLabel("Upscalers.Dx12Upscaler", code) ?? code}
             onPick={(id) => {
               const preset = UPSCALER_PRESETS.find((p) => p.id === id);
               if (!preset) return;
               setFsr4Error(null);
-              if (preset.id === "fsr4-int8") {
-                if (!onEnableFsr4) return;
+              if (preset.id === "fsr4-full" || preset.id === "fsr4-lite") {
+                const handler = preset.id === "fsr4-full" ? onEnableFsr4Full : onEnableFsr4;
+                if (!handler) {
+                  setFsr4Error("FSR 4.1.2 switching is not available here.");
+                  return;
+                }
                 pickedBindingRef.current = null;
                 setPickedBinding(null);
                 setPicked(null);
-                setInstallingFsr4(true);
-                void onEnableFsr4().then(() => setPicked(preset.id))
+                setInstallingFsr4(preset.id);
+                void handler().then(() => setPicked(preset.id))
                   .catch((error) => setFsr4Error(String(error)))
-                  .finally(() => setInstallingFsr4(false));
+                  .finally(() => setInstallingFsr4(null));
                 return;
               }
               const selectedApi = reportedLive?.active_api;
@@ -1073,7 +1094,7 @@ export function BasicPanel({
           />
         </PanelSectionRow>
 
-        {upscalerChoices.some((preset) => preset.id === "fsr4-int8") ? (
+        {upscalerChoices.some((preset) => preset.id === "fsr4-lite") ? (
           <PanelSectionRow>
             <div style={{ fontSize: "12px", color: "#b8bcbf", padding: "4px 0" }}>
               The Steam Deck preset downloads a modified game DLL redistributed
@@ -1158,7 +1179,7 @@ export function BasicPanel({
           </PanelSectionRow>
         ) : null}
 
-        {targetDir && picked && switchSelectionStale && !int8RestartOnly ? (
+        {targetDir && picked && switchSelectionStale && !fsr4RestartOnly ? (
           <PanelSectionRow>
             <Notice tone="warn">
               The active API, session, or FFX version list changed after selection. Refresh live status and choose this upscaler again.
@@ -1215,28 +1236,34 @@ export function BasicPanel({
 
         {installingFsr4 || fsr4Error ? (
           <PanelSectionRow>
-            <Notice tone={fsr4Error ? "error" : "info"} title={fsr4Error ? "FSR 4 setup failed" : "Setting up community FSR 4.1.2 Lite…"}>
-              {fsr4Error ?? "Downloading and enabling the Steam Deck upscaler."}
+            <Notice tone={fsr4Error ? "error" : "info"} title={fsr4Error ? "FSR 4.1.2 switch failed" : installingFsr4 === "fsr4-full" ? "Switching to FSR 4.1.2 (full)…" : "Switching to FSR 4.1.2 Lite…"}>
+              {fsr4Error ?? (installingFsr4 === "fsr4-full" ? "Restoring the bundled upscaler and setting the FP8 model." : "Downloading and enabling the Steam Deck upscaler.")}
             </Notice>
           </PanelSectionRow>
-        ) : null}
-        {int8Selected && !int8PresetMatches ? (
+        ) : isManualFsr4 ? (
           <PanelSectionRow>
-            <Notice tone="info" title="Manual INT8 settings">
-              The current file or settings do not match the complete community Lite preset. Review the installed upscaler; to use the official path, restore the bundled DLL first.
+            <Notice tone="warn" title="Manual FSR 4.1.2 configuration">
+              This file does not match either FSR 4.1.2 preset (bundled + Int8 off, or community Lite + Int8 forced). Choose FSR 4.1.2 (full) or FSR 4.1.2 Lite to set the DLL and Int8 together, or edit Fsr4ForceEnableInt8 in Advanced.
+            </Notice>
+          </PanelSectionRow>
+        ) : fullMatches ? (
+          <PanelSectionRow>
+            <Notice tone={gpu?.fsr4 === "experimental" || gpu?.fsr4 === "int8" || gpu?.fsr4 === "unsupported" ? "warn" : "info"} title={gpu?.fsr4 === "experimental" || gpu?.fsr4 === "int8" || gpu?.fsr4 === "unsupported" ? "FSR 4.1.2 (full) — may fall back to FSR 3" : "FSR 4.1.2 (full) selected"}>
+              {gpu?.fsr4 === "experimental" || gpu?.fsr4 === "int8" || gpu?.fsr4 === "unsupported"
+                ? `This GPU may not support the full FP8 model. OptiScaler may fall back to FSR 3. Verify the in-game FSR watermark. Close the game first to switch — takes effect on next launch.${isRdna2Apu(gpu) ? " For RDNA2 APUs, FSR 4.1.2 Lite is usually the working choice." : ""}`
+                : "Bundled official 4.1.2 with the FP8 model. Verify the active model with the in-game FSR watermark. Close the game first to switch — takes effect on next launch."}
+            </Notice>
+          </PanelSectionRow>
+        ) : liteMatches ? (
+          <PanelSectionRow>
+            <Notice tone="info" title="FSR 4.1.2 Lite (community)">
+              Experimental community Lite Exact build. Avoid games with anti-cheat. Confirm the 4.1.2l-exact provider in OptiScaler's overlay. Close the game first to switch — takes effect on next launch.
             </Notice>
           </PanelSectionRow>
         ) : needsInt8 || ffxUpsNeedsInt8 ? (
           <PanelSectionRow>
             <Notice tone="info" title="FSR 4 on Steam Deck">
-              Official 4.1.2 is bundled. Restore the bundled upscaler and select FSR 3.X/4; recognized RDNA2 APUs can also try the experimental community Lite preset.
-            </Notice>
-          </PanelSectionRow>
-        ) : fsr4Selected && !compact ? (
-          <PanelSectionRow>
-            <Notice tone="info" title="FSR 4 selected">
-              Uses the installed FidelityFX library. Official 4.1.2 includes RDNA2 and APU
-              INT8 models. Verify the active model with the in-game FSR watermark.
+              Official 4.1.2 is bundled. Select FSR 4.1.2 (full) in Basic settings; recognized RDNA2 APUs can also try the experimental FSR 4.1.2 Lite preset.
             </Notice>
           </PanelSectionRow>
         ) : null}

@@ -9,7 +9,8 @@ import {
 } from "../config/liveRecord";
 import type { PendingLiveChange } from "../config/liveRecord";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { readConfig, setFsr4Build, writeConfig } from "../api";
+import { enableFsr4Full as enableFsr4FullCall, readConfig, setFsr4Build, writeConfig } from "../api";
+import type { ActionResult } from "../api";
 import { AUTO } from "../config/values";
 import { STEAM_DECK_FSR4_BUILD_ID } from "../config/basic";
 import { optionsInSection } from "../config/tabs";
@@ -823,7 +824,10 @@ export function useConfig(
     [targetDir, enabled, view.runtimeCurrent, updateView, identity, queueChanges, getQueue, flushTarget, generationAtRender],
   );
 
-  const enableFsr4 = useCallback(async () => {
+  const switchFsr4Build = useCallback(async (
+    apply: (targetDir: string) => Promise<ActionResult>,
+    failureMessage: string,
+  ) => {
     if (!targetDir) throw new Error("Install OptiScaler first.");
     if (view.runtimeCurrent !== true) throw new Error("Upgrade runtime in Setup first.");
     updateView(identity, (current) => ({ ...current, saving: true, error: null }));
@@ -832,8 +836,8 @@ export function useConfig(
       if (!gameContext?.gamePath) throw new Error("Open Setup to preserve this game before changing its FSR build.");
       const preserved = await preserveExistingInstall(targetDir, gameContext.gamePath, gameContext.appid);
       if (!preserved.ok) throw new Error(preserved.error ?? "Could not preserve the previous install.");
-      const result = await serializeTargetWrite(targetDir, () => setFsr4Build(targetDir, STEAM_DECK_FSR4_BUILD_ID));
-      if (!result.ok) throw new Error(result.error ?? "Could not enable community FSR 4.1.2 Lite");
+      const result = await serializeTargetWrite(targetDir, () => apply(targetDir));
+      if (!result.ok) throw new Error(result.error ?? failureMessage);
       forgetWrites(targetDir);
       await readTarget(targetDir, identity, generationAtRender, true);
       clearTargetLiveActions(targetDir);
@@ -857,6 +861,17 @@ export function useConfig(
     gameContext?.gamePath,
     gameContext?.appid,
   ]);
+
+  const enableFsr4 = useCallback(async () => {
+    await switchFsr4Build(
+      (dir) => setFsr4Build(dir, STEAM_DECK_FSR4_BUILD_ID),
+      "Could not enable community FSR 4.1.2 Lite",
+    );
+  }, [switchFsr4Build]);
+
+  const enableFsr4Full = useCallback(async () => {
+    await switchFsr4Build(enableFsr4FullCall, "Could not enable FSR 4.1.2 (full)");
+  }, [switchFsr4Build]);
 
   const resetSection = useCallback(
     (section: string, bindings?: Record<string, LiveContext>) => {
@@ -929,6 +944,7 @@ export function useConfig(
     fsr4Build: view.fsr4Build,
     runtimeCurrent: view.runtimeCurrent,
     enableFsr4,
+    enableFsr4Full,
     loading: view.loading || Boolean(targetDir && enabled && storedView.identity !== identity),
     error: view.error,
     dirty: view.dirty,

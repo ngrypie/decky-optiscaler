@@ -103,11 +103,37 @@ export const UPSCALER_PRESETS: Preset[] = [
     matches: (values) => isAuto(get(values, "Upscalers", "Dx12Upscaler")),
   },
   {
+    // installer.enable_fsr4_full owns the atomic DLL/settings write. This list
+    // documents the preset for matching/validation; onEnableFsr4Full applies it.
+    // matches() sees only the ini; BasicPanel adds the bundled-DLL check.
+    id: "fsr4-full",
+    label: "FSR 4.1.2 (full)",
+    description: "Official bundled FSR 4.1.2, FP8 model (Int8 disabled). Close the game first. Takes effect on next launch — not live.",
+    changes: [
+      change("Upscalers", "Dx12Upscaler", "fsr31"),
+      change("Upscalers", "Dx11Upscaler", "fsr31_12"),
+      change("Upscalers", "VulkanUpscaler", "fsr31_12"),
+      change("FSR", "Fsr4Update", "true"),
+      change("FSR", "Fsr4ForceEnableInt8", "0"),
+      change("FSR", "UpscalerIndex", "0"),
+      change("FSR", "Fsr4Preset", AUTO),
+    ],
+    matches: (values) =>
+      get(values, "Upscalers", "Dx12Upscaler") === "fsr31" &&
+      get(values, "Upscalers", "Dx11Upscaler") === "fsr31_12" &&
+      get(values, "Upscalers", "VulkanUpscaler") === "fsr31_12" &&
+      get(values, "FSR", "Fsr4Update") === "true" &&
+      get(values, "FSR", "Fsr4ForceEnableInt8") === "0" &&
+      get(values, "FSR", "UpscalerIndex") === "0" &&
+      get(values, "FSR", "Fsr4Preset") === "auto",
+  },
+  {
     // installer._replace_fsr4 owns the atomic DLL/settings write. This list
     // documents the preset for matching/validation; onEnableFsr4 applies it.
-    id: "fsr4-int8",
-    label: "FSR 4.1.2 Lite — community",
-    description: "Experimental Lite Exact build for Steam Deck / RDNA2 APUs. Keeps frame generation unchanged. Close the game first.",
+    // matches() sees only the ini; BasicPanel adds the community-DLL check.
+    id: "fsr4-lite",
+    label: "FSR 4.1.2 Lite",
+    description: "Experimental community Lite Exact build for RDNA2 APUs. Close the game first. Takes effect on next launch — not live.",
     changes: [
       change("Upscalers", "Dx12Upscaler", "fsr31"),
       change("Upscalers", "Dx11Upscaler", "fsr31_12"),
@@ -121,16 +147,13 @@ export const UPSCALER_PRESETS: Preset[] = [
     ],
     matches: (values) =>
       get(values, "Upscalers", "Dx12Upscaler") === "fsr31" &&
+      get(values, "Upscalers", "Dx11Upscaler") === "fsr31_12" &&
+      get(values, "Upscalers", "VulkanUpscaler") === "fsr31_12" &&
       get(values, "FSR", "Fsr4ForceEnableInt8") === "1" &&
       get(values, "FSR", "Fsr4Update") === "true" &&
-      get(values, "FSR", "UpscalerIndex") === "0",
+      get(values, "FSR", "UpscalerIndex") === "0" &&
+      get(values, "FSR", "Fsr4Preset") === "auto",
   },
-  upscalerPreset(
-    "fsr4",
-    "FSR 3.X/4",
-    "Uses the installed FSR 4 library with automatic model selection. Bundled 4.1.2 includes APU INT8 Lite; verify the in-game watermark.",
-    "fsr31", "fsr31_12", "fsr31_12", true, "auto"
-  ),
   upscalerPreset(
     "fsr31",
     "FSR 3.X",

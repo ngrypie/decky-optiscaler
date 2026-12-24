@@ -67,6 +67,10 @@ export const importFsr4Files = callable<
 export const setFsr4Build = callable<[targetDir: string, buildId: string], ActionResult>(
   "set_fsr4_build"
 );
+/** Enable the bundled full FSR 4.1.2 build: DLL and ini in one backend call. */
+export const enableFsr4Full = callable<[targetDir: string], ActionResult>(
+  "enable_fsr4_full"
+);
 /** Put the build that ships inside the OptiScaler release back. */
 export const restoreFsr4Build = callable<[targetDir: string], ActionResult>(
   "restore_fsr4_build"

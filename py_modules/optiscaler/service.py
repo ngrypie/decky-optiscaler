@@ -507,6 +507,26 @@ class OptiScalerService:
             self.log.exception("FSR 4 setup failed for %s", target_dir)
             return {"ok": False, "error": str(exc)}
 
+    async def enable_fsr4_full(self, target_dir):
+        """Enable the full FSR 4.1.2 preset from the bundled DLL."""
+        try:
+            payload_root = await self.ensure_payload()
+            async with self._mutation_lock:
+                await self._run(installer.require_stopped_install, target_dir)
+                if not await self._run(installer.runtime_current, target_dir):
+                    raise ValueError("Upgrade the game runtime before choosing this FSR preset.")
+                point = await self._run(restorepoint.info, target_dir)
+                if not point.get("available"):
+                    raise ValueError("Create a restore point before changing the FSR build.")
+                self._validate_restore_metadata(point.get("metadata"))
+                result = await self._run(
+                    installer.enable_fsr4_full, target_dir, payload_root, self.log
+                )
+            return {"ok": True, **result}
+        except Exception as exc:
+            self.log.exception("FSR 4.1.2 (full) setup failed for %s", target_dir)
+            return {"ok": False, "error": str(exc)}
+
     async def restore_fsr4_build(self, target_dir):
         try:
             payload_root = await self.ensure_payload()
