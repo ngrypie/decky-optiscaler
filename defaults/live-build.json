@@ -2,7 +2,7 @@
   "schema": 7,
   "build_id": "decky-live-095-v1",
   "profile_id": "optiscaler-0.9.5-90d9568",
-  "sha256": "6a0668ece9f4586264c353885f64cbf1043948540be01b02ae80a10aa2b85a60",
+  "sha256": "7dfcd81ddb63f74de67e0878dc1cf430825c04169621f045227e5a34d9b6814d",
   "core_sha256": "e2300905b2b7e6e14c8c4b02c0c555c4582fafc92a2e36e117ce027b7e259d59",
   "toolchain": {
     "zig": "0.15.2",
@@ -14,8 +14,8 @@
     "asi/generated/pdb_assertions.h": "9a99fdf4f27dc41dd86ae74acec5340010bb105e4cdd107638987dec40bd4797",
     "asi/generated/runtime_profile.h": "0a2cefd6389f723f364319796da4ac920d5cbfb32746e7b37750ae8d2e73f7b1",
     "asi/identity.h": "2ecdb20981e0aae3abbe9d9cdc65d0bc5b83314d3b384ebc3310ed5bb66970f8",
-    "asi/live.cpp": "08721c2da64f00ce8c9033cbfe8ee101a84c356eeb4368e32f0f249a097744ef",
+    "asi/live.cpp": "362cf3f920d6a6984b0b6b892916d83a1e343413940145712ad827bab25614d4",
     "asi/msvc_abi.h": "fb755d7354da705c5a0e3cdd5f273eeb4b7243de29840d8c96197c2dd70436ad",
-    "defaults/live-profile.json": "dca460eb8d5e2ee5b168c3e95d0483dd17336fc386828343aa0c02d14494ab69"
+    "defaults/live-profile.json": "900eca130fd43614ed281b9d74d541d7aaac95079e07cd504eda1b9982b0becc"
   }
 }

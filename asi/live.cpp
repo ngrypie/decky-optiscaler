@@ -46,7 +46,7 @@ static bool g_coreValid, g_coreHashValid;
 #include "identity.h"
 
 constexpr size_t MAX_OPS = limits_operations, MAX_VERSIONS = limits_versions;
-enum Kind { BOOL, I32, F32, BACKEND, FG_INDEX, FFX_INDEX };
+enum Kind { BOOL, I32, F32, BACKEND, FG_INDEX, FFX_INDEX, U32 };
 struct Field { const char* member; const char* key; Kind kind; size_t offset, size; };
 #define F(M,K,T,C) {#M,K,T,offsetof(Config,M),sizeof(CustomOptional<C>)}
 static const Field fields[] = {
@@ -59,7 +59,8 @@ static const Field fields[] = {
  F(Dx12Upscaler,"Upscalers.Dx12Upscaler",BACKEND,msvc_string),
  F(VulkanUpscaler,"Upscalers.VulkanUpscaler",BACKEND,msvc_string),
  F(OverrideSharpness,"Sharpness.OverrideSharpness",BOOL,bool),
- F(Sharpness,"Sharpness.Sharpness",F32,float), F(ShowFps,"Menu.ShowFps",BOOL,bool)
+ F(Sharpness,"Sharpness.Sharpness",F32,float), F(ShowFps,"Menu.ShowFps",BOOL,bool),
+ F(Fsr4ForceEnableInt8,"FSR.Fsr4ForceEnableInt8",U32,uint32_t)
 };
 #undef F
 struct Operation { unsigned field; Kind kind; int32_t integer; float real; char text[16]; };
@@ -177,6 +178,7 @@ static bool ParseBatch(const char* input,size_t length,Batch* b,const char** err
     op.kind=fields[f].kind;
     if(op.kind==BOOL) { if(strcmp(tokens[2],"bool")||(strcmp(tokens[3],"0")&&strcmp(tokens[3],"1"))) return false;op.integer=tokens[3][0]-'0'; }
     if(op.kind==I32) { uint64_t v; if(strcmp(tokens[2],"i32")||!ParseUnsigned64(tokens[3],strlen(tokens[3]),&v)||v>INT32_MAX) return false;op.integer=(int32_t)v; }
+    if(op.kind==U32) { uint64_t v; if(strcmp(tokens[2],"u32")||!ParseUnsigned64(tokens[3],strlen(tokens[3]),&v)||v>UINT32_MAX) return false;op.integer=(int32_t)(uint32_t)v; }
     if(op.kind==F32) { char* end; if(strcmp(tokens[2],"f32")) return false;op.real=strtof(tokens[3],&end);if(end==tokens[3]||*end||!isfinite(op.real)||op.real<0||op.real>1.3f) return false; }
    } else if(n==2&&!strcmp(tokens[0],"backend")) {
     unsigned api=ApiCode(b->api);if(!BackendCode(tokens[1],api)) return false; f=BackendField(api);op.kind=BACKEND;strcpy(op.text,tokens[1]);
@@ -427,6 +429,11 @@ static bool Preflight(const Batch& b,const Snapshot& s,const char** error,Plan* 
   } else if(op.kind==I32) {
    if(!s.xefgCount||op.integer<1||op.integer>s.xefgMax){*error="xefg_count_unavailable";return false;}
    needFg=true;
+  } else if(op.kind==U32) {
+   // Fsr4ForceEnableInt8 is the FSR 4 network selector (0..3); changing it
+   // rebuilds the upscaler, exactly as the overlay's "FSR4 Model" combo does.
+   if(op.field!=14||!s.backend||!FfxBackend(s.api,s.actualBackend)||op.integer<0||op.integer>3){*error="fsr4_model_unavailable";return false;}
+   needBackend=true;
   } else if(op.kind==F32) {
    if(!isfinite(op.real)||op.real<0||op.real>1.3f){*error="bad_float";return false;}
   } else if(op.kind==BACKEND) {
@@ -483,6 +490,7 @@ static bool Readback(const Batch& b,const Snapshot& s,const Plan& plan) {
    if(op.field==2&&EffectiveFg(b,s))needFg=true;
   }
   else if(op.kind==I32){int32_t v;if(!ReadOption(s.config,off,&v)||v!=op.integer)return false;needFg=true;}
+  else if(op.kind==U32){uint32_t v;if(!ReadOption(s.config,off,&v)||v!=(uint32_t)op.integer)return false;needBackend=true;}
   else if(op.kind==FG_INDEX){int32_t v;if(!ReadOption(s.config,off,&v)||v!=op.integer)return false;needFg=true;needSc=true;}
   else if(op.kind==FFX_INDEX){int32_t v;if(!ReadOption(s.config,off,&v)||v!=op.integer)return false;needBackend=true;}
   else if(op.kind==F32){float v;if(!ReadOption(s.config,off,&v)||v!=op.real)return false;}
@@ -519,6 +527,7 @@ static bool Apply(const Batch& b,const Snapshot& s) {
    if(op.field==1){fg=true;clear=true;}
    if(op.field==2&&EffectiveFg(b,s))fg=true;
   } else if(op.kind==I32) {((CustomOptional<int32_t>*)dest)->assign(op.integer);fg=true;}
+  else if(op.kind==U32) {((CustomOptional<uint32_t>*)dest)->assign((uint32_t)op.integer);backend=true;}
   else if(op.kind==F32)((CustomOptional<float>*)dest)->assign(op.real);
   else if(op.kind==BACKEND){code=op.text;backend=true;}
   else if(op.kind==FG_INDEX){cfg->FfxFGIndex.assign(op.integer);fg=true;sc=true;}

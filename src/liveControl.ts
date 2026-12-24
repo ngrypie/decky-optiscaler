@@ -23,7 +23,8 @@ export function backendOptionId(api: LiveApi): string {
 
 /** These values identify a particular active API/runtime list at selection time. */
 export function requiresLiveSelectionContext(id: string): boolean {
-  return id === "FSR.FGIndex" || id === "FSR.UpscalerIndex" || id.startsWith("Upscalers.");
+  return id === "FSR.FGIndex" || id === "FSR.UpscalerIndex" ||
+    id === "FSR.Fsr4ForceEnableInt8" || id.startsWith("Upscalers.");
 }
 
 function isLiveApi(api: LiveStatus["active_api"]): api is LiveApi {
@@ -149,6 +150,7 @@ function keyCapability(status: LiveStatus, id: string, context: LiveContext, val
   }
   if (id === "FSR.FGIndex") return "change_fg_index";
   if (id === "FSR.UpscalerIndex") return "change_ffx_upscaler";
+  if (id === "FSR.Fsr4ForceEnableInt8") return "change_fsr4_model";
   if (id.startsWith("Upscalers.")) {
     return isLiveApi(context.active_api) && id === API_BACKEND_KEY[context.active_api] &&
       status.switchable_backends?.includes(value.toLowerCase())

@@ -2085,8 +2085,9 @@ def check_live_bridge_contract():
         "Upscalers.Dx11Upscaler": "Dx11Upscaler", "Upscalers.Dx12Upscaler": "Dx12Upscaler",
         "Upscalers.VulkanUpscaler": "VulkanUpscaler", "Sharpness.OverrideSharpness": "OverrideSharpness",
         "Sharpness.Sharpness": "Sharpness", "Menu.ShowFps": "ShowFps",
+        "FSR.Fsr4ForceEnableInt8": "Fsr4ForceEnableInt8",
     }
-    check("all original fourteen live keys remain available", set(live.LIVE_FIELDS) == set(expected)
+    check("all fifteen live keys remain available", set(live.LIVE_FIELDS) == set(expected)
           and set(profile["live_keys"]) == set(expected))
     ini_map = json.loads((ROOT / "py_modules/optiscaler/live_fields.json").read_text())["fields"]
     for key, member in expected.items():

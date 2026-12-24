@@ -286,6 +286,23 @@ export const FFX_UPSCALER_SECTION = "FSR";
 export const FFX_UPSCALER_KEY = "UpscalerIndex";
 export const FFX_UPSCALER_ID = `${FFX_UPSCALER_SECTION}.${FFX_UPSCALER_KEY}`;
 
+/** Which FSR 4 network to run, written as `FSR.Fsr4ForceEnableInt8`. */
+export const FSR4_MODEL_SECTION = "FSR";
+export const FSR4_MODEL_KEY = "Fsr4ForceEnableInt8";
+export const FSR4_MODEL_ID = `${FSR4_MODEL_SECTION}.${FSR4_MODEL_KEY}`;
+
+/**
+ * The FSR 4 models the overlay's "FSR4 Model" combo offers (0.9.5). `Auto` is
+ * OptiScaler's own default (INT8 Lite on AMD APUs); 1/2 are the INT8 slots the
+ * community RDNA2 builds replace; 3 is Lite on the official SDK.
+ */
+export const FSR4_MODEL_OPTIONS: { data: string; label: string }[] = [
+  { data: "0", label: "Auto" },
+  { data: "1", label: "Force INT8" },
+  { data: "2", label: "Force INT8 RDNA2" },
+  { data: "3", label: "Force INT8 Lite" },
+];
+
 /** The backend ids that run FidelityFX upscaling, and so have a version. */
 export const FFX_BACKENDS = ["fsr31", "fsr31_12"];
 

@@ -48,6 +48,9 @@ FFX_UPSCALER_SECTION = "FSR"
 FFX_UPSCALER_KEY = "UpscalerIndex"
 FFX_UPSCALER_ID = f"{FFX_UPSCALER_SECTION}.{FFX_UPSCALER_KEY}"
 FFX_UPSCALER_MAX = 16
+FSR4_MODEL_SECTION = "FSR"
+FSR4_MODEL_KEY = "Fsr4ForceEnableInt8"
+FSR4_MODEL_ID = f"{FSR4_MODEL_SECTION}.{FSR4_MODEL_KEY}"
 SCALAR_KEYS = (
     "FrameGen.Enabled", "OptiFG.HUDFix", "FrameGen.DebugView",
     "OptiFG.MakeDepthCopy", "OptiFG.HUDFixExtended",
@@ -111,6 +114,10 @@ def _ffx_upscaler_index(value):
     return _index(value, "FFX upscaler", FFX_UPSCALER_MAX)
 
 
+def _fsr4_model(value):
+    return _index(value, "FSR4 model", 4)
+
+
 def _backend(value):
     code = str(value).strip().lower()
     if code not in BACKEND_CODES:
@@ -151,6 +158,12 @@ LIVE_FIELDS = {
     "Sharpness.OverrideSharpness": LiveField("OverrideSharpness", "bool", _bool),
     "Sharpness.Sharpness": LiveField("Sharpness", "f32", _float),
     "Menu.ShowFps": LiveField("ShowFps", "bool", _bool),
+    # FSR.Fsr4ForceEnableInt8 is the FSR 4 network selector (0..3: Auto,
+    # Force INT8, Force INT8 RDNA2, Force INT8 Lite). Live-applied like the
+    # FFX upscaler version: the ASI writes Config and marks backends changed.
+    FSR4_MODEL_ID: LiveField(
+        "Fsr4ForceEnableInt8", "u32", _fsr4_model, "change_fsr4_model"
+    ),
 }
 
 
@@ -695,6 +708,7 @@ def _capabilities(report, raw=None):
         "switch_upscaler": bool(switch),
         "change_fg_index": bool(fg),
         "change_ffx_upscaler": bool(ffx),
+        "change_fsr4_model": bool(ffx),
         "reset_auto": raw.get("can_reset_auto") == "1" and ready,
         "fg_scalar": bool(fg_scalar),
         "fg_enable": bool(fg_can_enable),
@@ -721,6 +735,10 @@ def _capabilities(report, raw=None):
             allowed = fg
         elif key == FFX_UPSCALER_ID:
             allowed = ffx
+        elif key == FSR4_MODEL_ID:
+            # Same gate as the FFX upscaler version: the model only exists
+            # once the running upscaler is an FFX backend.
+            allowed = ffx
         elif key == "Sharpness.OverrideSharpness":
             allowed = report["can_override_sharpness"]
         elif key in SCALAR_KEYS:
@@ -743,6 +761,7 @@ def _capabilities(report, raw=None):
     report["can_change_fg_version"] = bool(fg_version)
     report["can_change_xefg_count"] = bool(xefg_available)
     report["can_change_ffx_upscaler"] = bool(ffx)
+    report["can_change_fsr4_model"] = bool(ffx)
 
 
 def status(target_dir, source=None, plugin_root=None):
@@ -1497,6 +1516,13 @@ def apply_changes(target_dir, changes, live_context=None, source=None, plugin_ro
                 defer(key)
                 continue
             ffx_line = (key, f"ffxupscaler {encoded}")
+        elif field.action == "change_fsr4_model":
+            if not can_apply_key(key, encoded):
+                defer(key)
+                continue
+            # Goes out as an ordinary scalar `set` line; the ASI handles the
+            # U32 write and marks the backends changed.
+            encoded_items.append((key, field, encoded))
 
     if backend_candidates:
         selected = [item for item in backend_candidates if item[0] == BACKEND_KEY_BY_API[dynamic_api]]

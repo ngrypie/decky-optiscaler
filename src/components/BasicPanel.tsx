@@ -14,6 +14,7 @@ import {
 import {
   FFX_FG_ID,
   FFX_UPSCALER_ID,
+  FSR4_MODEL_OPTIONS,
   FG_PRESETS,
   MULTIPLIER_KEY,
   MULTIPLIER_SECTION,
@@ -1160,6 +1161,35 @@ export function BasicPanel({
               ? "The active API, session, or FFX list changed, or the game did not confirm this selection. Refresh live status and choose the version again."
               : "Live control was not ready with an explicit FFX upscaler capability when this version was selected. It is saved for the next launch."}
             </Notice>
+          </PanelSectionRow>
+        ) : null}
+
+        {/* Which FSR 4 network the running upscaler uses, right below the
+            version it qualifies. Live-applied exactly like the version:
+            the ASI writes Fsr4ForceEnableInt8 and marks the backends
+            changed, so the model switches without a restart while the
+            game runs. Only meaningful on an FSR 4 version. */}
+        {ffxUpsUsable && ffxUpsChoices.options.length > 0 &&
+        ffxUpsChoices.options.some((choice) => (choice.version ?? "").startsWith("4")) ? (
+          <PanelSectionRow>
+            <ValueDropdown
+              label="FSR 4 model"
+              description={hint(
+                "Which FSR 4 network to run. Auto picks the best one the GPU supports — INT8 Lite on AMD APUs.",
+              )}
+              disabled={busy}
+              options={FSR4_MODEL_OPTIONS}
+              describe={(value) =>
+                FSR4_MODEL_OPTIONS.find((item) => item.data === value)?.label ?? `Model ${value}`}
+              selected={["0", "1", "2", "3"].includes(values.FSR?.Fsr4ForceEnableInt8 ?? "")
+                ? (values.FSR?.Fsr4ForceEnableInt8 as string)
+                : "0"}
+              onPick={(value) => {
+                void onApply(bindChanges([
+                  { section: "FSR", key: "Fsr4ForceEnableInt8", value },
+                ]));
+              }}
+            />
           </PanelSectionRow>
         ) : null}
 

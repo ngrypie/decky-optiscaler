@@ -290,6 +290,12 @@ static void TestProtocol() {
     CHECK(n > 0 && !ParseBatch(oldSchema, static_cast<size_t>(n), &batch, &error));
     CHECK(!fixture.MakeBatch("set ShowFps bool 1\nset ShowFps bool 0\n", snapshot, 5, &batch));
     CHECK(!fixture.MakeBatch("set Fsr4ForceEnableInt8 i32 1\n", snapshot, 6, &batch));
+    CHECK(!fixture.MakeBatch("set Fsr4ForceEnableInt8 u32 4\n", snapshot, 6, &batch));
+    fixture.MakeFeature(2, "fsr31");
+    CHECK(fixture.ApplyOperations("set Fsr4ForceEnableInt8 u32 3\n", 13));
+    CHECK(fixture.config->Fsr4ForceEnableInt8.value_or_default() == 3);
+    CHECK(fixture.ApplyOperations("set Fsr4ForceEnableInt8 u32 1\n", 14));
+    CHECK(fixture.config->Fsr4ForceEnableInt8.value_or_default() == 1);
 }
 
 static void TestAllMenuOperations() {

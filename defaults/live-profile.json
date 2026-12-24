@@ -110,7 +110,8 @@
     "Upscalers.VulkanUpscaler",
     "Sharpness.OverrideSharpness",
     "Sharpness.Sharpness",
-    "Menu.ShowFps"
+    "Menu.ShowFps",
+    "FSR.Fsr4ForceEnableInt8"
   ],
   "fg_offsets": {
     "dx12_subobject": 1232,

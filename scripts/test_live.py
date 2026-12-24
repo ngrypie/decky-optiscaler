@@ -1036,11 +1036,11 @@ class LiveStatusAndProtocolTests(LiveFixture):
         self.assertTrue(next_command["confirmed"], repr(next_command))
         self.assertNotEqual(next_command["seq"], sent["seq"])
 
-    def test_schema_profile_maps_exactly_fourteen_keys(self):
+    def test_schema_profile_maps_exactly_fifteen_keys(self):
         profile = live._profile(self.plugin_root)
         self.assertIsNotNone(profile)
         self.assertEqual(list(live.LIVE_FIELDS), profile["live_keys"])
-        self.assertEqual(len(live.LIVE_FIELDS), 14)
+        self.assertEqual(len(live.LIVE_FIELDS), 15)
         self.assertEqual(live.LIVE_FIELDS["FrameGen.Enabled"].member, "FGEnabled")
         self.assertEqual(live.LIVE_FIELDS["FSR.FGIndex"].member, "FfxFGIndex")
         self.assertEqual(live.LIVE_FIELDS["FSR.UpscalerIndex"].member, "FfxUpscalerIndex")

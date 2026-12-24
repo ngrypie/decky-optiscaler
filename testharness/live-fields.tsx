@@ -133,9 +133,10 @@ const LIVE_FIELD_IDS = [
   "Sharpness.OverrideSharpness",
   "Sharpness.Sharpness",
   "Menu.ShowFps",
+  "FSR.Fsr4ForceEnableInt8",
 ];
 const DYNAMIC_LIVE_FIELD_IDS = new Set([
-  "FSR.FGIndex", "FSR.UpscalerIndex",
+  "FSR.FGIndex", "FSR.UpscalerIndex", "FSR.Fsr4ForceEnableInt8",
   "Upscalers.Dx11Upscaler", "Upscalers.Dx12Upscaler", "Upscalers.VulkanUpscaler",
 ]);
 const LIVE_CAPABILITIES = Object.fromEntries([
