@@ -85,7 +85,7 @@ function upscalerPreset(
   };
 }
 
-export const STEAM_DECK_FSR4_BUILD_ID = "4.1.2-lite-exact-20261105";
+export const STEAM_DECK_FSR4_BUILD_ID = "4.1.2-lite-exact-20261122";
 
 export const UPSCALER_PRESETS: Preset[] = [
   {

@@ -226,8 +226,6 @@ FSR4_SOURCE_HINTS = [
 
 # Community RDNA2 upscaler, pinned independently of the bundled runtime.
 # Version resources are identical to stock 4.1.1; identify by SHA-256.
-FSR4_BUILD_PRIMARY = "the3rdparty1917/fsr4xyz"
-FSR4_BUILD_MIRROR = "Optiscaler-Client/OptiScaler-Extras"
 FSR4_BUNDLED_BUILD_ID = "bundled"
 #: The released SDK build, identified by hash like any other. Not downloadable:
 #: it is already in bin/ and is what "reinstall" and "restore" put back.
@@ -235,47 +233,24 @@ FSR4_BUNDLED_FILE_SHA256 = (
     "aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace"
 )
 FSR4_BUNDLED_FILE_BYTES = 57664272
-FSR4_STEAM_DECK_BUILD_ID = "4.1.2-lite-exact-20261105"
+FSR4_STEAM_DECK_BUILD_ID = "4.1.2-lite-exact-20261122"
 FSR4_BUILDS = [
     {
         "id": FSR4_STEAM_DECK_BUILD_ID,
         "label": "4.1.2 Lite Exact (community, RDNA2 APU)",
         "note": "Experimental community Lite model; PE resource remains 4.1.1. "
-                "Not a measured improvement over 4.1.1b on this device.",
+                "Matches AMD's FSR 4.1.2 Lite output byte for byte in shader tests.",
         "sources": [{
             "repo": "zgauthier2000/fsr4-shader-performance-overrides",
-            "tag": "dll-2026-11-05",
-            "asset": "fsr4.1.2-igpu-cyboman-rdna2-2026-11-05.7z",
-            "archive_sha256": "da7c7681bffe7ac60a01e859d5b107900d963557793ef67ddcfd03a832e1c03f",
+            "tag": "dll-2026-11-22",
+            "asset": "fsr4.1.2-igpu-cyboman-rdna2-2026-11-22.7z",
+            "archive_sha256": "8dd65d22b20f968f0d6529716cbcd05b12ca93d8e543f1e878fc5e08bbb1099c",
         }],
         "archive_path": "4.1.2l-exact/amd_fidelityfx_upscaler_dx12.dll",
         "fsr4_update": "true",
         "file": "amd_fidelityfx_upscaler_dx12.dll",
-        "file_sha256": "f991d06a8b800ed3e01b95696333c842c3de590aec7d2e6b2340c4e583d84ef4",
-        "file_bytes": 39608832,
-        "reaches_fsr4_by": "int8",
-    },
-    {
-        "id": "4.1.1b",
-        "label": "4.1.1b (INT8, RDNA 2 ghosting fix)",
-        "note": "Community INT8 build with the RDNA2 ghosting fix.",
-        "sources": [
-            {
-                "repo": FSR4_BUILD_PRIMARY,
-                "tag": "4.1.1b",
-                "asset": "FSR_4.1.1b_INT8_with_RDNA2_fix.7z",
-                "archive_sha256": "66e9a818e0c914def7712c8dac06b08e64a64dbcfe77f3162d43ea6de93869ff",
-            },
-            {
-                "repo": FSR4_BUILD_MIRROR,
-                "tag": "FSR_4.1.1b",
-                "asset": "FSR4_INT8_4.1.1b.7z",
-                "archive_sha256": "ddedf6fd452904c4598719feac33f098644de7e1f0ed53c54274aedb0a586be1",
-            },
-        ],
-        "file": "amd_fidelityfx_upscaler_dx12.dll",
-        "file_sha256": "0dd77d9c78d1ef9bc330cf4697ab3ffe24bc1aa7850e4130263dc922107fbd75",
-        "file_bytes": 34013696,
+        "file_sha256": "b0bcbcac5b81b7b6cf1718f092bda066e00e5a4bba1f260c4c3931efa25a7c07",
+        "file_bytes": 39603200,
         "reaches_fsr4_by": "int8",
     },
 

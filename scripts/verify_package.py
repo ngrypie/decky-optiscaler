@@ -59,15 +59,11 @@ async def verify():
  assert ini.get('FrameGen','Enabled')=='false'
  assert ini.get('FrameGen','FGInput')==ini.get('FrameGen','FGOutput')=='nofg'
  assert ini.get('FSR','Fsr4ForceEnableInt8')=='1'
- assert fsr4build.identify(target/constants.FFX_UPSCALER_DLL)['id']=='4.1.2-lite-exact-20261105'
+ assert fsr4build.identify(target/constants.FFX_UPSCALER_DLL)['id']==constants.FSR4_STEAM_DECK_BUILD_ID
  assert ini.get('FSR','Fsr4Update')=='true'
  assert installer.pe_file_version(target/constants.FFX_UPSCALER_DLL)[:3]==(4,1,1)
- # A stock restore point must not prevent direct fallback to the older build.
  framegen={key:ini.get('FrameGen',key) for key in ['Enabled','FGInput','FGOutput']}
- legacy=await service.set_fsr4_build(str(target),'4.1.1b');assert legacy['ok'],legacy
- assert fsr4build.identify(target/constants.FFX_UPSCALER_DLL)['id']=='4.1.1b'
- assert {key:IniFile(target/'OptiScaler.ini').get('FrameGen',key) for key in framegen}==framegen
- modern=await service.set_fsr4_build(str(target),'4.1.2-lite-exact-20261105');assert modern['ok'],modern
+ modern=await service.set_fsr4_build(str(target),constants.FSR4_STEAM_DECK_BUILD_ID);assert modern['ok'],modern
  reapplied=await service.apply_auto_settings(str(target),str(game),'Phantom Blade Zero')
  assert reapplied['ok'],reapplied
  assert IniFile(target/'OptiScaler.ini').get('FrameGen','FGInput')=='nofg'
@@ -90,7 +86,7 @@ async def verify():
  assert not (target/restorepoint.RESTORE_DIR).exists()
  assert service.settings.snapshot_game(str(game))=={'target':None,'auto':None,'experiment':None}
  print(json.dumps({'ok':True,'runtime':constants.OPTISCALER_VERSION,'inventory_files':len(provenance['files']),
-  'community':'4.1.2 Lite Exact + legacy 4.1.1b archive and DLL hashes verified','lifecycle':'install/experiment/reapply/stock restore/rollback/Remove',
+  'community':'4.1.2 Lite Exact archive and DLL hashes verified','lifecycle':'install/experiment/reapply/stock restore/rollback/Remove',
   'network':'not used','real_game_gpu':'not tested'}))
 asyncio.run(verify())
 '''

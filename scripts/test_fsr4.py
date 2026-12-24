@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'py_modules'))
 from optiscaler import installer, fsr4build
+from optiscaler import constants
 from optiscaler.constants import FFX_UPSCALER_DLL, INI_NAME, MANIFEST_NAME
 from optiscaler.inifile import IniFile
 from optiscaler.service import OptiScalerService
@@ -25,11 +26,12 @@ class BuildFetchTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         fsr4build._digests.clear()
         self.dll_bytes = b'verified community DLL'
-        self.build = dict(fsr4build.find('4.1.1b'),
+        self.build = dict(fsr4build.find(constants.FSR4_STEAM_DECK_BUILD_ID),
                           file_bytes=len(self.dll_bytes),
                           file_sha256=hashlib.sha256(self.dll_bytes).hexdigest())
         self.build['sources'] = [dict(source, archive_sha256=hashlib.sha256(
-            source['repo'].encode()).hexdigest()) for source in self.build['sources']]
+            source['repo'].encode()).hexdigest()) for source in self.build['sources'][:1]]
+        self.build.pop('archive_path', None)
 
     def download(self, url, archive, **kwargs):
         source = next(s for s in self.build['sources'] if fsr4build.url_for(s) == url)
@@ -38,7 +40,13 @@ class BuildFetchTests(unittest.TestCase):
 
     def extract(self, archive, target, logger=None):
         target.mkdir(parents=True, exist_ok=True)
-        (target / self.build['file']).write_bytes(self.dll_bytes)
+        selected = self.build.get('archive_path')
+        if selected:
+            dest = target / selected
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(self.dll_bytes)
+        else:
+            (target / self.build['file']).write_bytes(self.dll_bytes)
 
     def test_two_files_remain_cached_and_changes_are_rehashed(self):
         paths = [self.root / name for name in ('game.dll', 'cached.dll')]
@@ -70,53 +78,47 @@ class BuildFetchTests(unittest.TestCase):
             path.write_bytes(b'x' * len(self.dll_bytes))
             self.assertFalse(fsr4build.identify(path)['known'])
 
-    def test_primary_failure_uses_mirror_and_reuses_verified_cache(self):
-        def download(url, archive, **kwargs):
-            if url == fsr4build.url_for(self.build['sources'][0]):
-                raise OSError('release deleted')
-            self.download(url, archive, **kwargs)
-        with patch.object(fsr4build.wiki, 'download', side_effect=download) as get, \
+    def test_failed_download_raises_and_caches_nothing(self):
+        with patch.object(fsr4build.wiki, 'download', side_effect=OSError('release deleted')) as get, \
                 patch.object(fsr4build.payload, 'extract_archive', side_effect=self.extract):
-            path = fsr4build.fetch(self.build, self.root)
-            self.assertEqual(path.read_bytes(), self.dll_bytes)
-            self.assertEqual(get.call_count, 2)
-            self.assertEqual(fsr4build.fetch(self.build, self.root), path)
-            self.assertEqual(get.call_count, 2)
+            with self.assertRaisesRegex(RuntimeError, 'release deleted'):
+                fsr4build.fetch(self.build, self.root)
+            self.assertEqual(get.call_count, 1)
+            self.assertFalse(fsr4build.cached_path(self.root, self.build).exists())
 
-    def test_corrupt_primary_archive_falls_back(self):
+    def test_corrupt_archive_is_rejected_without_extraction(self):
         def download(url, archive, **kwargs):
             self.download(url, archive, **kwargs)
-            if url == fsr4build.url_for(self.build['sources'][0]):
-                archive.write_bytes(b'corrupt archive')
+            archive.write_bytes(b'corrupt archive')
         with patch.object(fsr4build.wiki, 'download', side_effect=download), \
                 patch.object(fsr4build.payload, 'extract_archive', side_effect=self.extract) as extract:
-            self.assertEqual(fsr4build.fetch(self.build, self.root).read_bytes(), self.dll_bytes)
-            self.assertEqual(extract.call_count, 1)
+            with self.assertRaisesRegex(RuntimeError, 'checksum mismatch'):
+                fsr4build.fetch(self.build, self.root)
+            extract.assert_not_called()
 
-    def test_wrong_dll_from_either_source_is_rejected(self):
+    def test_wrong_dll_is_rejected(self):
         def extract(archive, target, logger=None):
             self.extract(archive, target, logger)
-            (target / self.build['file']).write_bytes(b'x' * len(self.dll_bytes))
+            if 'archive_path' in self.build:
+                (target / self.build['archive_path']).write_bytes(b'x' * len(self.dll_bytes))
+            else:
+                (target / self.build['file']).write_bytes(b'x' * len(self.dll_bytes))
         with patch.object(fsr4build.wiki, 'download', side_effect=self.download) as get, \
                 patch.object(fsr4build.payload, 'extract_archive', side_effect=extract):
             with self.assertRaisesRegex(RuntimeError, 'DLL checksum mismatch'):
                 fsr4build.fetch(self.build, self.root)
-            self.assertEqual(get.call_count, 2)
+            self.assertEqual(get.call_count, 1)
             self.assertFalse(fsr4build.cached_path(self.root, self.build).exists())
 
-    def test_failed_extraction_cannot_leave_a_dll_for_the_mirror(self):
-        attempts = 0
+    def test_failed_extraction_leaves_no_cached_dll(self):
         def extract(archive, target, logger=None):
-            nonlocal attempts
-            attempts += 1
-            if attempts == 1:
-                self.extract(archive, target, logger)
-                raise RuntimeError('incomplete extraction')
-            target.mkdir(parents=True, exist_ok=True)
+            self.extract(archive, target, logger)
+            raise RuntimeError('incomplete extraction')
         with patch.object(fsr4build.wiki, 'download', side_effect=self.download), \
                 patch.object(fsr4build.payload, 'extract_archive', side_effect=extract):
-            with self.assertRaisesRegex(RuntimeError, 'did not contain'):
+            with self.assertRaisesRegex(RuntimeError, 'incomplete extraction'):
                 fsr4build.fetch(self.build, self.root)
+            self.assertFalse(fsr4build.cached_path(self.root, self.build).exists())
 
     def test_exact_variant_is_selected_when_archive_has_multiple_same_name_dlls(self):
         self.build['archive_path'] = '4.1.2l-exact/' + self.build['file']
@@ -164,7 +166,7 @@ class DeckFsr4Tests(unittest.TestCase):
         self.assertTrue(point['ok'], point)
         self.dll = self.root/'community.dll'
         self.dll.write_bytes(b'test community DLL')
-        self.build = dict(fsr4build.find('4.1.1b'),
+        self.build = dict(fsr4build.find(constants.FSR4_STEAM_DECK_BUILD_ID),
                           file_sha256=hashlib.sha256(self.dll.read_bytes()).hexdigest(),
                           file_bytes=self.dll.stat().st_size)
         mock = patch.object(fsr4build, 'FSR4_BUILDS', [self.build])
@@ -173,7 +175,7 @@ class DeckFsr4Tests(unittest.TestCase):
 
     def enable(self):
         with patch.object(fsr4build, 'fetch', return_value=self.dll):
-            return asyncio.run(self.service.set_fsr4_build(str(self.target), '4.1.1b'))
+            return asyncio.run(self.service.set_fsr4_build(str(self.target), constants.FSR4_STEAM_DECK_BUILD_ID))
 
     def snapshot(self):
         return {name: (self.target/name).read_bytes()
@@ -202,15 +204,15 @@ class DeckFsr4Tests(unittest.TestCase):
     def test_enable_verify_reinstall_restore_uninstall(self):
         self.assertTrue(self.enable()['ok'])
         config = asyncio.run(self.service.read_config(str(self.target)))
-        self.assertEqual(config['fsr4_build'], '4.1.1b')
+        self.assertEqual(config['fsr4_build'], constants.FSR4_STEAM_DECK_BUILD_ID)
         self.assertEqual(config['values']['FSR']['Fsr4ForceEnableInt8'], '1')
-        self.assertEqual(config['values']['FSR']['Fsr4Update'], 'auto')
+        self.assertEqual(config['values']['FSR']['Fsr4Update'], 'true')
         self.assertEqual(config['values']['FSR']['UpscalerIndex'], '0')
         self.assertEqual(config['values']['FrameGen']['FGOutput'], 'fsr3')
         self.assertTrue(installer.verify_install(self.target, self.payload)['complete'])
         installer.install(self.target, self.payload)
         self.assertEqual((self.target/FFX_UPSCALER_DLL).read_bytes(), self.dll.read_bytes())
-        self.assertEqual(installer.read_manifest(self.target)['fsr4_build']['id'], '4.1.1b')
+        self.assertEqual(installer.read_manifest(self.target)['fsr4_build']['id'], constants.FSR4_STEAM_DECK_BUILD_ID)
         installer.restore_fsr4_build(self.target, self.payload)
         self.assertEqual(fsr4build.identify(self.target/FFX_UPSCALER_DLL)['id'], 'bundled')
         self.assertTrue(installer.verify_install(self.target, self.payload)['complete'])
@@ -237,7 +239,7 @@ class DeckFsr4Tests(unittest.TestCase):
     def test_download_failure_preserves_settings_and_dll(self):
         before = self.snapshot()
         with patch.object(fsr4build, 'fetch', side_effect=ValueError('checksum mismatch')):
-            result = asyncio.run(self.service.set_fsr4_build(str(self.target), '4.1.1b'))
+            result = asyncio.run(self.service.set_fsr4_build(str(self.target), constants.FSR4_STEAM_DECK_BUILD_ID))
         self.assertFalse(result['ok'])
         self.assertEqual(before, self.snapshot())
 
@@ -256,7 +258,7 @@ class DeckFsr4Tests(unittest.TestCase):
         before = self.snapshot()
         with patch.object(installer.live, 'status', return_value={'attached': True}), \
                 patch.object(fsr4build, 'fetch') as fetch:
-            result = asyncio.run(self.service.set_fsr4_build(str(self.target), '4.1.1b'))
+            result = asyncio.run(self.service.set_fsr4_build(str(self.target), constants.FSR4_STEAM_DECK_BUILD_ID))
             self.assertFalse(result['ok'])
             fetch.assert_not_called()
         with patch.object(installer.live, 'status', side_effect=[{}, {'attached': True}]):

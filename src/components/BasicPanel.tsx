@@ -396,7 +396,7 @@ export function BasicPanel({
   const int8PresetMatches = upscalerPreset?.id === "fsr4-int8" &&
     fsr4Build === STEAM_DECK_FSR4_BUILD_ID;
   const int8Route = needsForcedInt8(gpu) && !supportsOfficialInt8(ffx) &&
-    (fsr4Build === "4.1.1b" || supportsInt8Override(ffx));
+    supportsInt8Override(ffx);
   const liveReady = currentLiveContext(reportedLive, bindingTarget) !== null;
   const liveRuntimeVerified = hasVerifiedLiveRuntime(reportedLive);
 
@@ -971,7 +971,7 @@ export function BasicPanel({
             }
             describe={(code) => code.startsWith("stale:")
               ? `Previous choice: ${UPSCALER_PRESETS.find((preset) => preset.id === code.slice(6))?.label ?? code.slice(6)} (refresh and choose again)`
-              : code === "manual-int8" ? (fsr4Build === "4.1.1b" ? "FSR 4.1.1b (legacy)" : "FSR 4 INT8 (manual)") : curatedLabel("Upscalers.Dx12Upscaler", code) ?? code}
+              : code === "manual-int8" ? "FSR 4 INT8 (manual)" : curatedLabel("Upscalers.Dx12Upscaler", code) ?? code}
             onPick={(id) => {
               const preset = UPSCALER_PRESETS.find((p) => p.id === id);
               if (!preset) return;

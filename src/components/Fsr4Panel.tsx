@@ -1,7 +1,7 @@
 import { ButtonItem, PanelSection, PanelSectionRow } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { useCallback, useEffect, useState } from "react";
-import { getFsr4Info, restoreFsr4Build, setFsr4Build, importFsr4Files, verifyInstall } from "../api";
+import { getFsr4Info, restoreFsr4Build, importFsr4Files, verifyInstall } from "../api";
 import type { Fsr4Build, Fsr4Source, GpuInfo, VerifyResult } from "../types";
 import { KeyValue, Mono, Notice, Pill } from "./Common";
 import { STEAM_DECK_FSR4_BUILD_ID } from "../config/basic";
@@ -157,26 +157,6 @@ export function Fsr4Panel({
               } finally { setBusy(false); }
             }}>
             Restore bundled upscaler
-          </ButtonItem>
-        </PanelSectionRow>
-      ) : null}
-      {build?.id === STEAM_DECK_FSR4_BUILD_ID ? (
-        <PanelSectionRow>
-          <ButtonItem layout="below" disabled={Boolean(busy || readOnly)}
-            description="Compatibility fallback. Close the game first; keeps frame generation settings."
-            onClick={async () => {
-              setBusy(true);
-              try {
-                await onBeforeMutation?.();
-                const result = await setFsr4Build(targetDir, "4.1.1b");
-                if (!result.ok) throw new Error(result.error);
-                await onChanged();
-                await verify();
-              } catch (error) {
-                toaster.toast({ title: "Could not restore legacy upscaler", body: String(error) });
-              } finally { setBusy(false); }
-            }}>
-            Use legacy 4.1.1b
           </ButtonItem>
         </PanelSectionRow>
       ) : null}
